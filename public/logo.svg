@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" fill="none">
+  <!-- Megaphone main cone body -->
+  <path d="M22 30 Q22 27 25 27 L52 16 L52 58 L25 47 Q22 47 22 44 Z" fill="#1e2530"/>
+
+  <!-- Bell ellipse (right side, wide opening) -->
+  <ellipse cx="53" cy="37" rx="11" ry="21" fill="#1e2530"/>
+  <!-- White oval showing bell interior -->
+  <ellipse cx="53" cy="37" rx="7" ry="16" fill="white"/>
+
+  <!-- Left clip/sleeve -->
+  <rect x="12" y="29" width="12" height="16" rx="3" fill="#1e2530"/>
+  <!-- White window inside clip -->
+  <rect x="14" y="31" width="8" height="12" rx="2" fill="white"/>
+  <!-- Small knob far left -->
+  <circle cx="10.5" cy="37" r="4" fill="#1e2530"/>
+
+  <!-- Handle going down-left -->
+  <path d="M22 44 L35 49 L31 65 L18 62 Z" fill="#1e2530"/>
+
+  <!-- Sound wave lines (upper right, 3 diagonal) -->
+  <line x1="66" y1="21" x2="74" y2="15" stroke="#1e2530" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="68" y1="35" x2="77" y2="35" stroke="#1e2530" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="66" y1="49" x2="74" y2="55" stroke="#1e2530" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

@@ -1,29 +1,71 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import Link from "next/link";
+import { getLang, getPathname } from "@/lib/i18n-server";
+import { t } from "@/lib/i18n";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
+import UserProfileWidget from "@/components/UserProfileWidget";
+import NavLink from "@/components/NavLink";
+import NotificationBell from "@/components/NotificationBell";
 
 export const metadata: Metadata = {
-  title: "CRM App",
-  description: "HubSpot-like CRM",
+  title: "Logora CRM",
+  description: "CRM System für Logora",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const lang = await getLang();
+  const tr = t(lang);
+  const pathname = await getPathname();
+  const isLogin = pathname === "/login";
+
+  const navLinks = [
+    { href: "/",            label: tr.nav.dashboard },
+    { href: "/contacts",    label: tr.nav.contacts },
+    { href: "/companies",   label: tr.nav.companies },
+    { href: "/deals",       label: tr.nav.deals },
+    { href: "/activities",  label: tr.nav.activities },
+    { href: "/markets",     label: tr.nav.markets },
+  ];
+
   return (
-    <html lang="de">
-      <body className="bg-gray-50 min-h-screen">
-        <nav className="bg-white border-b border-gray-200 px-6 py-3 flex items-center gap-8">
-          <span className="font-bold text-xl text-blue-600">CRM</span>
-          <Link href="/" className="text-gray-600 hover:text-blue-600 font-medium">Dashboard</Link>
-          <Link href="/contacts" className="text-gray-600 hover:text-blue-600 font-medium">Kontakte</Link>
-          <Link href="/companies" className="text-gray-600 hover:text-blue-600 font-medium">Unternehmen</Link>
-          <Link href="/deals" className="text-gray-600 hover:text-blue-600 font-medium">Deals</Link>
-          <Link href="/activities" className="text-gray-600 hover:text-blue-600 font-medium">Aktivitäten</Link>
-        </nav>
-        <main className="p-6">{children}</main>
+    <html lang={lang} data-lang={lang}>
+      <body className={isLogin ? "bg-slate-950 min-h-screen" : "bg-slate-50 min-h-screen"}>
+        {!isLogin && (
+          <header className="fixed top-0 left-0 right-0 z-50 h-14 bg-slate-900 border-b border-slate-800 flex items-center px-6">
+            <Link href="/" className="flex items-center gap-2.5 mr-8 shrink-0">
+              <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center bg-white">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/logo.webp" alt="Logora" className="w-8 h-8 object-contain" />
+              </div>
+              <div>
+                <span className="text-white font-bold text-sm tracking-tight">LOGORA</span>
+                <span className="text-blue-400 font-semibold text-xs ml-1.5 tracking-widest">CRM</span>
+              </div>
+            </Link>
+            <nav className="flex items-center gap-1 flex-1">
+              {navLinks.map(({ href, label }) => (
+                <NavLink key={href} href={href} label={label} />
+              ))}
+            </nav>
+            <div className="flex items-center gap-3 shrink-0">
+              <NotificationBell tr={tr} />
+              <LanguageSwitcher currentLang={lang} />
+              <div className="w-px h-5 bg-slate-700" />
+              <UserProfileWidget tr={tr} />
+            </div>
+          </header>
+        )}
+
+        {isLogin ? (
+          <>{children}</>
+        ) : (
+          <main className="pt-14 min-h-screen">
+            <div className="max-w-screen-xl mx-auto px-6 py-6">
+              {children}
+            </div>
+          </main>
+        )}
       </body>
     </html>
   );

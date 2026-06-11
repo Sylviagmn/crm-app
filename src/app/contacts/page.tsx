@@ -1,53 +1,54 @@
+export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import { getLang } from "@/lib/i18n-server";
+import { t } from "@/lib/i18n";
+import ContactsClientList from "./ContactsClientList";
+import PaginationBar from "@/components/PaginationBar";
+import { Suspense } from "react";
 
-export default async function ContactsPage() {
-  const contacts = await prisma.contact.findMany({
-    orderBy: { createdAt: "desc" },
-    include: { company: true },
-  });
+const LIMIT = 50;
+
+export default async function ContactsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const lang = await getLang();
+  const tr = t(lang);
+  const params = await searchParams;
+  const page = Math.max(1, parseInt(params.page ?? "1"));
+
+  const skip = (page - 1) * LIMIT;
+  const [contacts, total] = await Promise.all([
+    prisma.contact.findMany({
+      orderBy: { createdAt: "desc" },
+      skip, take: LIMIT,
+      include: { company: true, user: true },
+    }),
+    prisma.contact.count(),
+  ]);
+  const pages = Math.ceil(total / LIMIT);
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Kontakte</h1>
-        <Link href="/contacts/new" className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 text-sm font-medium">+ Neuer Kontakt</Link>
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">{tr.contacts.title}</h1>
+          <p className="text-sm text-slate-400 mt-0.5">{total} {tr.contacts.title.toLowerCase()}</p>
+        </div>
+        <Link href="/contacts/new" className="btn-primary">{tr.contacts.newBtn}</Link>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200">
-        {contacts.length === 0 ? (
-          <div className="p-8 text-center text-gray-400">
-            Noch keine Kontakte. <Link href="/contacts/new" className="text-blue-600 underline">Ersten Kontakt anlegen</Link>
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-gray-500 border-b border-gray-100">
-                <th className="px-5 py-3 font-medium">Name</th>
-                <th className="px-5 py-3 font-medium">E-Mail</th>
-                <th className="px-5 py-3 font-medium">Telefon</th>
-                <th className="px-5 py-3 font-medium">Unternehmen</th>
-                <th className="px-5 py-3 font-medium">Position</th>
-              </tr>
-            </thead>
-            <tbody>
-              {contacts.map((contact) => (
-                <tr key={contact.id} className="border-b border-gray-50 hover:bg-gray-50">
-                  <td className="px-5 py-3">
-                    <Link href={`/contacts/${contact.id}`} className="text-blue-600 hover:underline font-medium">
-                      {contact.firstName} {contact.lastName}
-                    </Link>
-                  </td>
-                  <td className="px-5 py-3 text-gray-600">{contact.email ?? "—"}</td>
-                  <td className="px-5 py-3 text-gray-600">{contact.phone ?? "—"}</td>
-                  <td className="px-5 py-3 text-gray-600">{contact.company?.name ?? "—"}</td>
-                  <td className="px-5 py-3 text-gray-600">{contact.jobTitle ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {total === 0 ? (
+        <div className="card p-12 text-center text-slate-400">
+          {tr.contacts.empty}{" "}
+          <Link href="/contacts/new" className="text-blue-600 hover:underline">{tr.contacts.emptyLink}</Link>
+        </div>
+      ) : (
+        <>
+          <ContactsClientList contacts={contacts} lang={lang} tr={tr} />
+          <Suspense>
+            <PaginationBar page={page} pages={pages} total={total} limit={LIMIT} />
+          </Suspense>
+        </>
+      )}
     </div>
   );
 }

@@ -1,7 +1,13 @@
 import type { NextConfig } from "next";
+import path from "path";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  output: "standalone",
+  serverExternalPackages: ["@prisma/client", "prisma"],
+  turbopack: {
+    root: path.resolve(__dirname),
+  },
+  allowedDevOrigins: ["*.trycloudflare.com", "*.loca.lt"],
 };
 
 export default nextConfig;

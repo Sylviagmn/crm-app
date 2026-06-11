@@ -1,50 +1,54 @@
+export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import { getLang } from "@/lib/i18n-server";
+import { t } from "@/lib/i18n";
+import CompaniesClientList from "./CompaniesClientList";
+import PaginationBar from "@/components/PaginationBar";
+import { Suspense } from "react";
 
-export default async function CompaniesPage() {
-  const companies = await prisma.company.findMany({
-    orderBy: { createdAt: "desc" },
-    include: { _count: { select: { contacts: true, deals: true } } },
-  });
+const LIMIT = 50;
+
+export default async function CompaniesPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const lang = await getLang();
+  const tr = t(lang);
+  const params = await searchParams;
+  const page = Math.max(1, parseInt(params.page ?? "1"));
+
+  const skip = (page - 1) * LIMIT;
+  const [companies, total] = await Promise.all([
+    prisma.company.findMany({
+      orderBy: { createdAt: "desc" },
+      skip, take: LIMIT,
+      include: { user: true, _count: { select: { contacts: true, deals: true } } },
+    }),
+    prisma.company.count(),
+  ]);
+  const pages = Math.ceil(total / LIMIT);
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Unternehmen</h1>
-        <Link href="/companies/new" className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 text-sm font-medium">+ Neues Unternehmen</Link>
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">{tr.companies.title}</h1>
+          <p className="text-sm text-slate-400 mt-0.5">{total} {tr.companies.title.toLowerCase()}</p>
+        </div>
+        <Link href="/companies/new" className="btn-primary">{tr.companies.newBtn}</Link>
       </div>
-      <div className="bg-white rounded-xl border border-gray-200">
-        {companies.length === 0 ? (
-          <div className="p-8 text-center text-gray-400">
-            Noch keine Unternehmen. <Link href="/companies/new" className="text-blue-600 underline">Erstes Unternehmen anlegen</Link>
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-gray-500 border-b border-gray-100">
-                <th className="px-5 py-3 font-medium">Name</th>
-                <th className="px-5 py-3 font-medium">Branche</th>
-                <th className="px-5 py-3 font-medium">Website</th>
-                <th className="px-5 py-3 font-medium">Kontakte</th>
-                <th className="px-5 py-3 font-medium">Deals</th>
-              </tr>
-            </thead>
-            <tbody>
-              {companies.map((company) => (
-                <tr key={company.id} className="border-b border-gray-50 hover:bg-gray-50">
-                  <td className="px-5 py-3">
-                    <Link href={`/companies/${company.id}`} className="text-blue-600 hover:underline font-medium">{company.name}</Link>
-                  </td>
-                  <td className="px-5 py-3 text-gray-600">{company.industry ?? "—"}</td>
-                  <td className="px-5 py-3 text-gray-600">{company.website ?? "—"}</td>
-                  <td className="px-5 py-3 text-gray-600">{company._count.contacts}</td>
-                  <td className="px-5 py-3 text-gray-600">{company._count.deals}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+
+      {total === 0 ? (
+        <div className="card p-12 text-center text-slate-400">
+          {tr.companies.empty}{" "}
+          <Link href="/companies/new" className="text-blue-600 hover:underline">{tr.companies.emptyLink}</Link>
+        </div>
+      ) : (
+        <>
+          <CompaniesClientList companies={companies} lang={lang} tr={tr} />
+          <Suspense>
+            <PaginationBar page={page} pages={pages} total={total} limit={LIMIT} />
+          </Suspense>
+        </>
+      )}
     </div>
   );
 }

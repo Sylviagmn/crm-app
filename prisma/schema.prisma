@@ -6,6 +6,23 @@ datasource db {
   provider = "postgresql"
 }
 
+model User {
+  id         String     @id @default(cuid())
+  name       String
+  email      String?    @unique
+  password   String?
+  googleId   String?    @unique
+  picture    String?
+  language   String     @default("de")
+  color      String     @default("#3B82F6")
+  initials   String     @default("?")
+  createdAt  DateTime   @default(now())
+  contacts   Contact[]
+  companies  Company[]
+  deals      Deal[]
+  activities Activity[]
+}
+
 model Company {
   id        String    @id @default(cuid())
   name      String
@@ -13,6 +30,9 @@ model Company {
   website   String?
   phone     String?
   address   String?
+  country   String?
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id])
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   contacts  Contact[]
@@ -20,16 +40,21 @@ model Company {
 }
 
 model Contact {
-  id         String     @id @default(cuid())
+  id         String      @id @default(cuid())
   firstName  String
   lastName   String
-  email      String?    @unique
+  email      String?     @unique
   phone      String?
   jobTitle   String?
+  country    String?
+  status     LeadStatus  @default(COLD_LEAD)
+  notes      String?
   companyId  String?
-  company    Company?   @relation(fields: [companyId], references: [id])
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
+  company    Company?    @relation(fields: [companyId], references: [id])
+  userId     String?
+  user       User?       @relation(fields: [userId], references: [id])
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
   activities Activity[]
   deals      Deal[]
 }
@@ -40,28 +65,35 @@ model Deal {
   value       Float?
   stage       DealStage  @default(LEAD)
   closeDate   DateTime?
+  notes       String?
+  country     String?
   companyId   String?
   company     Company?   @relation(fields: [companyId], references: [id])
   contactId   String?
   contact     Contact?   @relation(fields: [contactId], references: [id])
+  userId      String?
+  user        User?      @relation(fields: [userId], references: [id])
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   activities  Activity[]
 }
 
 model Activity {
-  id        String       @id @default(cuid())
-  type      ActivityType
-  title     String
-  notes     String?
-  dueDate   DateTime?
-  done      Boolean      @default(false)
-  contactId String?
-  contact   Contact?     @relation(fields: [contactId], references: [id])
-  dealId    String?
-  deal      Deal?        @relation(fields: [dealId], references: [id])
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  id         String         @id @default(cuid())
+  type       ActivityType
+  title      String
+  notes      String?
+  dueDate    DateTime?
+  status     ActivityStatus @default(OPEN)
+  lang       String?
+  contactId  String?
+  contact    Contact?     @relation(fields: [contactId], references: [id])
+  dealId     String?
+  deal       Deal?        @relation(fields: [dealId], references: [id])
+  userId     String?
+  user       User?        @relation(fields: [userId], references: [id])
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
 }
 
 enum DealStage {
@@ -79,4 +111,18 @@ enum ActivityType {
   MEETING
   TASK
   NOTE
+}
+
+enum ActivityStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+}
+
+enum LeadStatus {
+  COLD_LEAD
+  WARM_LEAD
+  HOT_LEAD
+  PROSPECT
+  SIGNED
 }

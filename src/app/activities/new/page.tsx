@@ -1,18 +1,31 @@
 "use client";
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { useTranslation } from "@/lib/useTranslation";
+import { useLang } from "@/lib/useLang";
 
 export default function NewActivityPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const tr = useTranslation();
+  const lang = useLang();
   const [loading, setLoading] = useState(false);
   const [contacts, setContacts] = useState<{ id: string; firstName: string; lastName: string }[]>([]);
   const [deals, setDeals] = useState<{ id: string; title: string }[]>([]);
+
+  const defaultType = searchParams.get("type") ?? "MEETING";
+  const defaultContactId = searchParams.get("contactId") ?? "";
+  const defaultDealId = searchParams.get("dealId") ?? "";
 
   useEffect(() => {
     fetch("/api/contacts").then((r) => r.json()).then(setContacts);
     fetch("/api/deals").then((r) => r.json()).then(setDeals);
   }, []);
+
+  function getUserId() {
+    return document.cookie.match(/userId=([^;]+)/)?.[1] ?? null;
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -25,57 +38,85 @@ export default function NewActivityPage() {
       dueDate: (form.elements.namedItem("dueDate") as HTMLInputElement).value,
       contactId: (form.elements.namedItem("contactId") as HTMLSelectElement).value,
       dealId: (form.elements.namedItem("dealId") as HTMLSelectElement).value,
+      userId: getUserId(),
+      lang,
     };
     await fetch("/api/activities", { method: "POST", body: JSON.stringify(data), headers: { "Content-Type": "application/json" } });
     router.push("/activities");
     router.refresh();
   }
 
+  const inputCls = "form-input";
+  const labelCls = "form-label";
+
+  const isMeeting = defaultType === "MEETING";
+
   return (
-    <div className="max-w-lg">
+    <div className="max-w-2xl">
       <div className="flex items-center gap-3 mb-6">
-        <Link href="/activities" className="text-gray-400 hover:text-gray-600">← Zurück</Link>
-        <h1 className="text-2xl font-bold text-gray-900">Neue Aktivität</h1>
+        <Link href="/activities" className="text-slate-400 hover:text-slate-600 text-sm font-medium">{tr.common.back}</Link>
+        <span className="text-slate-300">/</span>
+        <h1 className="text-xl font-semibold text-slate-900">
+          {isMeeting ? tr.activities.newMeetingNote : tr.activities.newTitle}
+        </h1>
       </div>
-      <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-gray-200 p-6 flex flex-col gap-4">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Typ *</label>
-          <select name="type" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-            <option value="CALL">Anruf</option>
-            <option value="EMAIL">E-Mail</option>
-            <option value="MEETING">Meeting</option>
-            <option value="TASK">Aufgabe</option>
-            <option value="NOTE">Notiz</option>
-          </select>
+
+      {isMeeting && (
+        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-5 flex items-start gap-3">
+          <span className="text-xl text-blue-600">◎</span>
+          <div>
+            <p className="text-sm font-semibold text-blue-800">{tr.activities.postMeeting}</p>
+          </div>
         </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Titel *</label>
-          <input name="title" required className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      )}
+
+      <form onSubmit={handleSubmit} className="card p-6 flex flex-col gap-5">
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className={labelCls}>{tr.activities.fType} *</label>
+            <select name="type" defaultValue={defaultType} className={inputCls}>
+              {Object.entries(tr.activities.typeLabel).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>{tr.activities.fDueDate}</label>
+            <input name="dueDate" type="date" className={inputCls} />
+          </div>
         </div>
+
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Notizen</label>
-          <textarea name="notes" rows={3} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <label className={labelCls}>{tr.activities.fTitle} *</label>
+          <input name="title" required className={inputCls} />
         </div>
+
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Fälligkeitsdatum</label>
-          <input name="dueDate" type="date" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <label className={labelCls}>{tr.activities.fNotes}</label>
+          <textarea
+            name="notes"
+            rows={isMeeting ? 6 : 3}
+            className={inputCls}
+          />
         </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Kontakt</label>
-          <select name="contactId" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-            <option value="">— Kein Kontakt —</option>
-            {contacts.map((c) => <option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>)}
-          </select>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className={labelCls}>{tr.activities.fContact}</label>
+            <select name="contactId" defaultValue={defaultContactId} className={inputCls}>
+              <option value="">{tr.common.noContact}</option>
+              {contacts.map((c) => <option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>{tr.activities.fDeal}</label>
+            <select name="dealId" defaultValue={defaultDealId} className={inputCls}>
+              <option value="">{tr.common.noDeal}</option>
+              {deals.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
+            </select>
+          </div>
         </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Deal</label>
-          <select name="dealId" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-            <option value="">— Kein Deal —</option>
-            {deals.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
-          </select>
-        </div>
-        <button type="submit" disabled={loading} className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 text-sm font-medium disabled:opacity-50">
-          {loading ? "Speichern..." : "Aktivität speichern"}
+
+        <button type="submit" disabled={loading} className="bg-blue-600 text-white px-6 py-3 rounded-xl hover:bg-blue-700 text-sm font-semibold disabled:opacity-50 transition-colors">
+          {loading ? tr.activities.saving : tr.activities.save}
         </button>
       </form>
     </div>
