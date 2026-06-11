@@ -74,13 +74,19 @@ export async function GET(req: Request) {
     const name: string = g.name ?? g.email.split("@")[0];
     const initials = name.split(" ").map((w: string) => w[0]?.toUpperCase() ?? "").slice(0, 2).join("");
     const colors = ["#3B82F6", "#8B5CF6", "#10B981", "#F59E0B", "#EF4444", "#06B6D4", "#EC4899"];
-    user = await prisma.user.create({
-      data: {
-        name, email: g.email, googleId: g.id,
-        picture: g.picture ?? null,
-        language: "de", initials,
-        color: colors[Math.floor(Math.random() * colors.length)],
-      },
+    // New account gets its own organization, owned by the user.
+    user = await prisma.$transaction(async (tx) => {
+      const u = await tx.user.create({
+        data: {
+          name, email: g.email, googleId: g.id,
+          picture: g.picture ?? null,
+          language: "de", initials,
+          color: colors[Math.floor(Math.random() * colors.length)],
+        },
+      });
+      const org = await tx.organization.create({ data: { name: `${name}'s Organization` } });
+      await tx.membership.create({ data: { userId: u.id, orgId: org.id, role: "OWNER" } });
+      return u;
     });
   }
 

@@ -6,94 +6,143 @@ datasource db {
   provider = "postgresql"
 }
 
-model User {
-  id         String     @id @default(cuid())
+model Organization {
+  id         String       @id @default(cuid())
   name       String
-  email      String?    @unique
-  password   String?
-  googleId   String?    @unique
-  picture    String?
-  language   String     @default("de")
-  color      String     @default("#3B82F6")
-  initials   String     @default("?")
-  createdAt  DateTime   @default(now())
+  createdAt  DateTime     @default(now())
+  members    Membership[]
   contacts   Contact[]
   companies  Company[]
   deals      Deal[]
   activities Activity[]
 }
 
-model Company {
-  id        String    @id @default(cuid())
-  name      String
-  industry  String?
-  website   String?
-  phone     String?
-  address   String?
-  country   String?
-  userId    String?
-  user      User?     @relation(fields: [userId], references: [id])
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  contacts  Contact[]
-  deals     Deal[]
+model Membership {
+  id        String       @id @default(cuid())
+  userId    String
+  orgId     String
+  role      Role         @default(MEMBER)
+  createdAt DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, orgId])
+  @@index([orgId])
 }
 
-model Contact {
-  id         String      @id @default(cuid())
-  firstName  String
-  lastName   String
-  email      String?     @unique
-  phone      String?
-  jobTitle   String?
-  country    String?
-  status     LeadStatus  @default(COLD_LEAD)
-  notes      String?
-  companyId  String?
-  company    Company?    @relation(fields: [companyId], references: [id])
-  userId     String?
-  user       User?       @relation(fields: [userId], references: [id])
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
-  activities Activity[]
-  deals      Deal[]
-}
-
-model Deal {
-  id          String     @id @default(cuid())
-  title       String
-  value       Float?
-  stage       DealStage  @default(LEAD)
-  closeDate   DateTime?
-  notes       String?
-  country     String?
-  companyId   String?
-  company     Company?   @relation(fields: [companyId], references: [id])
-  contactId   String?
-  contact     Contact?   @relation(fields: [contactId], references: [id])
-  userId      String?
-  user        User?      @relation(fields: [userId], references: [id])
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+model User {
+  id          String       @id @default(cuid())
+  name        String
+  email       String?      @unique
+  password    String?
+  googleId    String?      @unique
+  picture     String?
+  language    String       @default("de")
+  color       String       @default("#3B82F6")
+  initials    String       @default("?")
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+  contacts    Contact[]
+  companies   Company[]
+  deals       Deal[]
   activities  Activity[]
 }
 
+model Company {
+  id           String        @id @default(cuid())
+  name         String
+  industry     String?
+  website      String?
+  phone        String?
+  address      String?
+  country      String?
+  orgId        String?
+  organization Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId       String?
+  user         User?         @relation(fields: [userId], references: [id])
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  contacts     Contact[]
+  deals        Deal[]
+
+  @@index([orgId])
+}
+
+model Contact {
+  id           String        @id @default(cuid())
+  firstName    String
+  lastName     String
+  email        String?
+  phone        String?
+  jobTitle     String?
+  country      String?
+  status       LeadStatus    @default(COLD_LEAD)
+  notes        String?
+  orgId        String?
+  organization Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  companyId    String?
+  company      Company?      @relation(fields: [companyId], references: [id])
+  userId       String?
+  user         User?         @relation(fields: [userId], references: [id])
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  activities   Activity[]
+  deals        Deal[]
+
+  @@unique([orgId, email])
+  @@index([orgId])
+}
+
+model Deal {
+  id           String        @id @default(cuid())
+  title        String
+  value        Float?
+  stage        DealStage     @default(LEAD)
+  closeDate    DateTime?
+  notes        String?
+  country      String?
+  orgId        String?
+  organization Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  companyId    String?
+  company      Company?      @relation(fields: [companyId], references: [id])
+  contactId    String?
+  contact      Contact?      @relation(fields: [contactId], references: [id])
+  userId       String?
+  user         User?         @relation(fields: [userId], references: [id])
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  activities   Activity[]
+
+  @@index([orgId])
+}
+
 model Activity {
-  id         String         @id @default(cuid())
-  type       ActivityType
-  title      String
-  notes      String?
-  dueDate    DateTime?
-  status     ActivityStatus @default(OPEN)
-  lang       String?
-  contactId  String?
-  contact    Contact?     @relation(fields: [contactId], references: [id])
-  dealId     String?
-  deal       Deal?        @relation(fields: [dealId], references: [id])
-  userId     String?
-  user       User?        @relation(fields: [userId], references: [id])
-  createdAt  DateTime     @default(now())
-  updatedAt  DateTime     @updatedAt
+  id           String         @id @default(cuid())
+  type         ActivityType
+  title        String
+  notes        String?
+  dueDate      DateTime?
+  status       ActivityStatus @default(OPEN)
+  lang         String?
+  orgId        String?
+  organization Organization?  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contactId    String?
+  contact      Contact?       @relation(fields: [contactId], references: [id])
+  dealId       String?
+  deal         Deal?          @relation(fields: [dealId], references: [id])
+  userId       String?
+  user         User?          @relation(fields: [userId], references: [id])
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([orgId])
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
 }
 
 enum DealStage {

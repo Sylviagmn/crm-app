@@ -2,7 +2,8 @@
 import { useState, useEffect } from "react";
 import { LANGS, type Translations } from "@/lib/i18n";
 
-type User = { id: string; name: string; email?: string | null; language: string; color: string; initials: string; hasPassword: boolean; hasGoogle?: boolean; picture?: string | null };
+type Membership = { orgId: string; name: string; role: string };
+type User = { id: string; name: string; email?: string | null; language: string; color: string; initials: string; hasPassword: boolean; hasGoogle?: boolean; picture?: string | null; org?: { id: string; role: string } | null; memberships?: Membership[] };
 
 export default function UserProfileWidget({ tr }: { tr: Translations }) {
   const [open, setOpen] = useState(false);
@@ -23,6 +24,15 @@ export default function UserProfileWidget({ tr }: { tr: Translations }) {
       })
       .catch(() => {});
   }, []);
+
+  async function switchOrg(orgId: string) {
+    if (orgId === currentUser?.org?.id) return;
+    const res = await fetch("/api/orgs/switch", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orgId }),
+    });
+    if (res.ok) window.location.reload();
+  }
 
   async function handleSave() {
     setPwError("");
@@ -175,6 +185,36 @@ export default function UserProfileWidget({ tr }: { tr: Translations }) {
                 >
                   {saved ? "✓ " + tr.common.save : saving ? tr.common.saving : tr.common.save}
                 </button>
+
+                {/* Organization + switcher */}
+                {currentUser.memberships && currentUser.memberships.length > 0 && (
+                  <>
+                    <div className="h-px bg-slate-100" />
+                    <div className="flex flex-col gap-2">
+                      <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Organization</p>
+                      {currentUser.memberships.map((m) => {
+                        const active = m.orgId === currentUser.org?.id;
+                        return (
+                          <button
+                            key={m.orgId}
+                            onClick={() => switchOrg(m.orgId)}
+                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left transition-colors ${active ? "border-blue-200 bg-blue-50" : "border-slate-200 hover:border-slate-300"}`}
+                          >
+                            <span className="text-sm font-medium text-slate-800 truncate">{m.name}</span>
+                            <span className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-[10px] uppercase tracking-wide text-slate-400">{m.role}</span>
+                              {active && (
+                                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="text-blue-500">
+                                  <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                                </svg>
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
 
                 <div className="mt-auto pt-4 border-t border-slate-100">
                   <button

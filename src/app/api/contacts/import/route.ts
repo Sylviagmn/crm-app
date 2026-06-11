@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUserId } from "@/lib/auth";
+import { getOrgContext, canWrite } from "@/lib/org";
 
 type Row = {
   firstName: string;
@@ -17,9 +17,11 @@ type Row = {
 const VALID_STATUSES = ["COLD_LEAD", "WARM_LEAD", "HOT_LEAD", "PROSPECT", "SIGNED"];
 
 export async function POST(req: Request) {
-  // Imported contacts are owned by the authenticated user, not a body-supplied id.
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Imported records belong to the caller's org, not a body-supplied id.
+  const ctx = await getOrgContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canWrite(ctx.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const { userId, orgId } = ctx;
 
   const { rows } = await req.json().catch(() => ({})) as { rows?: Row[] };
   if (!Array.isArray(rows) || rows.length === 0) {
@@ -35,18 +37,18 @@ export async function POST(req: Request) {
     // Find or create company if provided
     let companyId: string | null = null;
     if (row.company?.trim()) {
-      const existing = await prisma.company.findFirst({ where: { name: { equals: row.company.trim(), mode: "insensitive" } } });
+      const existing = await prisma.company.findFirst({ where: { orgId, name: { equals: row.company.trim(), mode: "insensitive" } } });
       if (existing) {
         companyId = existing.id;
       } else {
-        const newCo = await prisma.company.create({ data: { name: row.company.trim(), userId } });
+        const newCo = await prisma.company.create({ data: { name: row.company.trim(), orgId, userId } });
         companyId = newCo.id;
       }
     }
 
-    // Skip if email already exists
+    // Skip if email already exists in this org
     if (row.email?.trim()) {
-      const exists = await prisma.contact.findFirst({ where: { email: { equals: row.email.trim(), mode: "insensitive" } } });
+      const exists = await prisma.contact.findFirst({ where: { orgId, email: { equals: row.email.trim(), mode: "insensitive" } } });
       if (exists) { skipped.push(`${row.email} (bereits vorhanden)`); continue; }
     }
 
@@ -60,6 +62,7 @@ export async function POST(req: Request) {
         country: row.country?.trim() || null,
         status: VALID_STATUSES.includes(row.status?.toUpperCase() ?? "") ? (row.status!.toUpperCase() as "COLD_LEAD") : "COLD_LEAD",
         companyId,
+        orgId,
         userId,
       },
     });

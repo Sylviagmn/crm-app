@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getAuthUserId } from "@/lib/auth";
+import { getOrgContext, canWrite } from "@/lib/org";
 import { str, email as parseEmail, oneOf, ValidationError } from "@/lib/validate";
 
 const STATUSES = ["COLD_LEAD", "WARM_LEAD", "HOT_LEAD", "PROSPECT", "SIGNED"] as const;
@@ -31,6 +31,9 @@ function dateClause(from: string | null, to: string | null): Prisma.ContactWhere
 }
 
 export async function GET(req: Request) {
+  const ctx = await getOrgContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim();
   const paginate = searchParams.has("page");
@@ -38,7 +41,7 @@ export async function GET(req: Request) {
   // Legacy/autocomplete contract: no `page` param → plain array (q-search only).
   if (!paginate) {
     const contacts = await prisma.contact.findMany({
-      where: q ? searchClause(q) : {},
+      where: q ? { AND: [{ orgId: ctx.orgId }, searchClause(q)] } : { orgId: ctx.orgId },
       orderBy: { createdAt: "desc" },
       take: q ? 20 : undefined,
       include: { company: true, user: true },
@@ -57,8 +60,8 @@ export async function GET(req: Request) {
   const to = searchParams.get("to")?.trim() || null;
   const validStatus = status && (STATUSES as readonly string[]).includes(status) ? status : null;
 
-  // Clauses shared by every facet (everything except country/status).
-  const common: Prisma.ContactWhereInput[] = [];
+  // Clauses shared by every facet — org scope first, then search + date.
+  const common: Prisma.ContactWhereInput[] = [{ orgId: ctx.orgId }];
   if (q) common.push(searchClause(q));
   common.push(...dateClause(from, to));
 
@@ -108,9 +111,10 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    // Ownership comes from the authenticated session, never the request body.
-    const userId = await getAuthUserId();
-    if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    // Owner + tenant come from the authenticated session, never the request body.
+    const ctx = await getOrgContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canWrite(ctx.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await req.json().catch(() => ({}));
     const contact = await prisma.contact.create({
@@ -124,7 +128,8 @@ export async function POST(req: Request) {
         status: oneOf(body.status, STATUSES, "status", "COLD_LEAD"),
         notes: str(body.notes, "notes", { max: 10000 }),
         companyId: str(body.companyId, "companyId", { max: 64 }),
-        userId,
+        orgId: ctx.orgId,
+        userId: ctx.userId,
       },
     });
     return NextResponse.json(contact, { status: 201 });

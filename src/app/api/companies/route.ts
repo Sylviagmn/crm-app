@@ -1,10 +1,13 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUserId } from "@/lib/auth";
+import { getOrgContext, canWrite } from "@/lib/org";
 import { str, ValidationError } from "@/lib/validate";
 
 export async function GET(req: Request) {
+  const ctx = await getOrgContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim();
   const page = Math.max(1, parseInt(searchParams.get("page") ?? "1"));
@@ -13,11 +16,14 @@ export async function GET(req: Request) {
   const paginate = searchParams.has("page");
 
   const where = q ? {
-    OR: [
-      { name: { contains: q, mode: "insensitive" as const } },
-      { industry: { contains: q, mode: "insensitive" as const } },
+    AND: [
+      { orgId: ctx.orgId },
+      { OR: [
+        { name: { contains: q, mode: "insensitive" as const } },
+        { industry: { contains: q, mode: "insensitive" as const } },
+      ] },
     ],
-  } : {};
+  } : { orgId: ctx.orgId };
 
   if (paginate) {
     const [companies, total] = await Promise.all([
@@ -36,8 +42,9 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const userId = await getAuthUserId();
-    if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const ctx = await getOrgContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canWrite(ctx.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await req.json().catch(() => ({}));
     const company = await prisma.company.create({
@@ -48,7 +55,8 @@ export async function POST(req: Request) {
         phone: str(body.phone, "phone", { max: 60 }),
         address: str(body.address, "address", { max: 400 }),
         country: str(body.country, "country", { max: 8 }),
-        userId,
+        orgId: ctx.orgId,
+        userId: ctx.userId,
       },
     });
     return NextResponse.json(company, { status: 201 });

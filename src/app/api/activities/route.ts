@@ -1,14 +1,17 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUserId } from "@/lib/auth";
+import { getOrgContext, canWrite } from "@/lib/org";
 import { str, oneOf, ValidationError } from "@/lib/validate";
 
 const ACTIVITY_TYPES = ["CALL", "EMAIL", "MEETING", "TASK", "NOTE"] as const;
 const ACTIVITY_STATUS = ["OPEN", "IN_PROGRESS", "DONE"] as const;
 
 export async function GET() {
+  const ctx = await getOrgContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const activities = await prisma.activity.findMany({
+    where: { orgId: ctx.orgId },
     orderBy: { createdAt: "desc" },
     include: { contact: true, deal: true, user: true },
   });
@@ -17,8 +20,9 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const userId = await getAuthUserId();
-    if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const ctx = await getOrgContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canWrite(ctx.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await req.json().catch(() => ({}));
     const activity = await prisma.activity.create({
@@ -31,7 +35,8 @@ export async function POST(req: Request) {
         lang: str(body.lang, "lang", { max: 8 }),
         contactId: str(body.contactId, "contactId", { max: 64 }),
         dealId: str(body.dealId, "dealId", { max: 64 }),
-        userId,
+        orgId: ctx.orgId,
+        userId: ctx.userId,
       },
     });
     return NextResponse.json(activity, { status: 201 });
