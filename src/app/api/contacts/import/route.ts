@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAuthUserId } from "@/lib/auth";
 
 type Row = {
   firstName: string;
@@ -16,7 +17,11 @@ type Row = {
 const VALID_STATUSES = ["COLD_LEAD", "WARM_LEAD", "HOT_LEAD", "PROSPECT", "SIGNED"];
 
 export async function POST(req: Request) {
-  const { rows, userId } = await req.json() as { rows: Row[]; userId: string | null };
+  // Imported contacts are owned by the authenticated user, not a body-supplied id.
+  const userId = await getAuthUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { rows } = await req.json().catch(() => ({})) as { rows?: Row[] };
   if (!Array.isArray(rows) || rows.length === 0) {
     return NextResponse.json({ error: "No rows" }, { status: 400 });
   }
