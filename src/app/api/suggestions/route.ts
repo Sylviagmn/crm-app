@@ -1,20 +1,24 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getOrgContext } from "@/lib/org";
 
 const LANG_NAMES: Record<string, string> = {
   de: "German", en: "English", fr: "French", es: "Spanish", pt: "Portuguese", it: "Italian",
 };
 
 export async function POST(req: Request) {
+  const ctx = await getOrgContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const { contactId, lang = "de" } = await req.json();
   if (!contactId) return NextResponse.json({ error: "contactId required" }, { status: 400 });
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "no_key" }, { status: 503 });
 
-  const contact = await prisma.contact.findUnique({
-    where: { id: contactId },
+  const contact = await prisma.contact.findFirst({
+    where: { id: contactId, orgId: ctx.orgId },
     include: {
       activities: { orderBy: { createdAt: "desc" }, take: 8 },
       deals: { orderBy: { updatedAt: "desc" }, take: 5, select: { title: true, stage: true, value: true, closeDate: true } },

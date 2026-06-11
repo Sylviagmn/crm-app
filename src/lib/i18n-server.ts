@@ -10,8 +10,9 @@ export async function getLang(): Promise<Lang> {
 }
 
 export async function getUserId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  return cookieStore.get("userId")?.value || null;
+  // Identity comes from the proxy-verified `x-user-id` header, never a raw cookie.
+  const h = await headers();
+  return h.get("x-user-id") || null;
 }
 
 export async function getPathname(): Promise<string> {

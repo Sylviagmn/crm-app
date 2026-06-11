@@ -44,29 +44,20 @@ function LoginForm() {
     setError("");
     if (!name.trim()) { setError("Please enter your name."); return; }
     if (!email.trim()) { setError("Please enter your email."); return; }
+    if (password.length < 8) { setError("Password must be at least 8 characters."); return; }
     setSubmitting(true);
 
-    // Create user
+    // Create the account (password is hashed server-side).
     const createRes = await fetch("/api/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name.trim(), email: email.trim(), language: "de" }),
+      body: JSON.stringify({ name: name.trim(), email: email.trim(), password, language: "de" }),
     });
     if (!createRes.ok) {
       const data = await createRes.json().catch(() => ({}));
-      setError(data.error === "email already exists" ? "This email is already registered." : "Error creating account.");
+      setError(data.error === "email already exists" ? "This email is already registered." : (data.error ?? "Error creating account."));
       setSubmitting(false);
       return;
-    }
-
-    // Set password if provided
-    const user = await createRes.json();
-    if (password) {
-      await fetch(`/api/users/${user.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), email: email.trim(), password }),
-      });
     }
 
     // Auto-login
@@ -169,7 +160,7 @@ function LoginForm() {
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                {mode === "signup" ? "Password (optional)" : "Password"}
+                {mode === "signup" ? "Password *" : "Password"}
               </label>
               {mode === "login" && (
                 <button type="button" className="text-xs text-blue-600 hover:text-blue-800 font-medium" tabIndex={-1}>
@@ -222,7 +213,7 @@ function LoginForm() {
 
           <button
             type="submit"
-            disabled={submitting || !email}
+            disabled={submitting || !email || (mode === "signup" && password.length < 8)}
             className="mt-1 bg-blue-600 text-white font-semibold py-3 rounded-xl hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm"
           >
             {submitting ? (

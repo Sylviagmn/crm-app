@@ -1,7 +1,9 @@
 export const dynamic = "force-dynamic";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { getLang } from "@/lib/i18n-server";
+import { getOrgContext } from "@/lib/org";
 import { t } from "@/lib/i18n";
 import ActivitiesClientList from "./ActivitiesClientList";
 import PaginationBar from "@/components/PaginationBar";
@@ -12,17 +14,21 @@ const LIMIT = 50;
 export default async function ActivitiesPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const lang = await getLang();
   const tr = t(lang);
+  const ctx = await getOrgContext();
+  if (!ctx) redirect("/login");
+  const orgId = ctx.orgId;
   const params = await searchParams;
   const page = Math.max(1, parseInt(params.page ?? "1"));
 
   const skip = (page - 1) * LIMIT;
   const [activities, total] = await Promise.all([
     prisma.activity.findMany({
+      where: { orgId },
       orderBy: { createdAt: "desc" },
       skip, take: LIMIT,
       include: { contact: true, deal: true, user: true },
     }),
-    prisma.activity.count(),
+    prisma.activity.count({ where: { orgId } }),
   ]);
   const pages = Math.ceil(total / LIMIT);
 

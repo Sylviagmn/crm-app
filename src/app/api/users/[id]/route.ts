@@ -1,36 +1,43 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
-import { createHash, randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
-
-function hashPassword(plain: string): string {
-  const salt = randomBytes(16).toString("hex");
-  const hash = createHash("sha256").update(salt + plain).digest("hex");
-  return `${salt}:${hash}`;
-}
+import { hashPassword } from "@/lib/password";
+import { getAuthUserId } from "@/lib/auth";
+import { str, email as parseEmail, ValidationError } from "@/lib/validate";
 
 export async function PATCH(
   req: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const body = await req.json();
-  const name = body.name?.trim();
-  if (!name) return NextResponse.json({ error: "Name required" }, { status: 400 });
 
-  const initials = name.split(" ").map((w: string) => w[0]?.toUpperCase() ?? "").filter(Boolean).slice(0, 2).join("");
+  // A user may only edit their own profile.
+  const authId = await getAuthUserId();
+  if (!authId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (authId !== id) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const data: Record<string, unknown> = {
-    name,
-    email: body.email || null,
-    language: body.language || "de",
-    initials: initials || "?",
-  };
+  try {
+    const body = await req.json().catch(() => ({}));
+    const name = str(body.name, "name", { required: true, max: 120 })!;
+    const initials = name.split(" ").map((w) => w[0]?.toUpperCase() ?? "").filter(Boolean).slice(0, 2).join("");
 
-  if (body.password && body.password.trim().length >= 4) {
-    data.password = hashPassword(body.password.trim());
+    const data: Record<string, unknown> = {
+      name,
+      email: parseEmail(body.email, "email"),
+      language: str(body.language, "language", { max: 8 }) || "de",
+      initials: initials || "?",
+    };
+
+    if (body.password !== undefined && body.password !== "") {
+      const password = str(body.password, "password", { max: 200 })!;
+      if (password.length < 8) throw new ValidationError("Password must be at least 8 characters");
+      data.password = await hashPassword(password);
+    }
+
+    const { password: _pw, googleId: _g, ...user } = await prisma.user.update({ where: { id }, data });
+    return NextResponse.json({ ...user, hasPassword: !!_pw, hasGoogle: !!_g });
+  } catch (e) {
+    if (e instanceof ValidationError) return NextResponse.json({ error: e.message }, { status: 400 });
+    throw e;
   }
-
-  const { password: _pw, ...user } = await prisma.user.update({ where: { id }, data });
-  return NextResponse.json({ ...user, hasPassword: !!_pw });
 }

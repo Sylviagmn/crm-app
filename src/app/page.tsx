@@ -1,7 +1,9 @@
 export const dynamic = "force-dynamic";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { getLang } from "@/lib/i18n-server";
+import { getOrgContext } from "@/lib/org";
 import { t, COUNTRIES } from "@/lib/i18n";
 import FlagIcon from "@/components/FlagIcon";
 
@@ -28,46 +30,52 @@ export default async function Dashboard() {
   const lang = await getLang();
   const tr = t(lang);
 
+  const ctx = await getOrgContext();
+  if (!ctx) redirect("/login");
+  const orgId = ctx.orgId;
+
   const [totalContacts, totalCompanies, totalDeals, openActivities, pipelineValue] = await Promise.all([
-    prisma.contact.count(),
-    prisma.company.count(),
-    prisma.deal.count(),
-    prisma.activity.count({ where: { status: { not: "DONE" } } }),
-    prisma.deal.aggregate({ where: { stage: { notIn: ["CLOSED_WON", "CLOSED_LOST"] } }, _sum: { value: true } }),
+    prisma.contact.count({ where: { orgId } }),
+    prisma.company.count({ where: { orgId } }),
+    prisma.deal.count({ where: { orgId } }),
+    prisma.activity.count({ where: { orgId, status: { not: "DONE" } } }),
+    prisma.deal.aggregate({ where: { orgId, stage: { notIn: ["CLOSED_WON", "CLOSED_LOST"] } }, _sum: { value: true } }),
   ]);
 
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
 
   const [leadCounts, recentDeals, recentActivities, wonDeals, totalValue] = await Promise.all([
-    prisma.contact.groupBy({ by: ["status"], _count: { status: true } }),
+    prisma.contact.groupBy({ by: ["status"], where: { orgId }, _count: { status: true } }),
     prisma.deal.findMany({
+      where: { orgId },
       take: 5, orderBy: { updatedAt: "desc" },
       include: { contact: true, company: true },
     }),
     prisma.activity.findMany({
+      where: { orgId },
       take: 7, orderBy: { createdAt: "desc" },
       include: { contact: true, user: true },
     }),
-    prisma.deal.count({ where: { stage: "CLOSED_WON" } }),
-    prisma.deal.aggregate({ where: { stage: "CLOSED_WON" }, _sum: { value: true } }),
+    prisma.deal.count({ where: { orgId, stage: "CLOSED_WON" } }),
+    prisma.deal.aggregate({ where: { orgId, stage: "CLOSED_WON" }, _sum: { value: true } }),
   ]);
 
   const [overdueActivities, dueTodayActivities] = await Promise.all([
     prisma.activity.findMany({
-      where: { status: { not: "DONE" }, dueDate: { lt: todayStart } },
+      where: { orgId, status: { not: "DONE" }, dueDate: { lt: todayStart } },
       take: 5, orderBy: { dueDate: "asc" },
       include: { contact: { select: { id: true, firstName: true, lastName: true } } },
     }),
     prisma.activity.findMany({
-      where: { status: { not: "DONE" }, dueDate: { gte: todayStart, lte: todayEnd } },
+      where: { orgId, status: { not: "DONE" }, dueDate: { gte: todayStart, lte: todayEnd } },
       take: 5, orderBy: { dueDate: "asc" },
       include: { contact: { select: { id: true, firstName: true, lastName: true } } },
     }),
   ]);
   const [contactsByCountry, dealsByCountry] = await Promise.all([
-    prisma.contact.findMany({ select: { country: true } }),
-    prisma.deal.findMany({ select: { country: true } }),
+    prisma.contact.findMany({ where: { orgId }, select: { country: true } }),
+    prisma.deal.findMany({ where: { orgId }, select: { country: true } }),
   ]);
 
   const leadMap: Record<string, number> = {};

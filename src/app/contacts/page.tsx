@@ -1,30 +1,54 @@
 export const dynamic = "force-dynamic";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { getLang } from "@/lib/i18n-server";
+import { getOrgContext } from "@/lib/org";
 import { t } from "@/lib/i18n";
 import ContactsClientList from "./ContactsClientList";
-import PaginationBar from "@/components/PaginationBar";
-import { Suspense } from "react";
 
 const LIMIT = 50;
 
-export default async function ContactsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+export default async function ContactsPage() {
   const lang = await getLang();
   const tr = t(lang);
-  const params = await searchParams;
-  const page = Math.max(1, parseInt(params.page ?? "1"));
 
-  const skip = (page - 1) * LIMIT;
-  const [contacts, total] = await Promise.all([
+  const ctx = await getOrgContext();
+  if (!ctx) redirect("/login");
+  const orgId = ctx.orgId;
+
+  // First page rendered server-side for instant paint; the client then drives
+  // all search / filtering / pagination through /api/contacts over the FULL set.
+  const [data, total, statusGroups, countryRows] = await Promise.all([
     prisma.contact.findMany({
+      where: { orgId },
       orderBy: { createdAt: "desc" },
-      skip, take: LIMIT,
+      take: LIMIT,
       include: { company: true, user: true },
     }),
-    prisma.contact.count(),
+    prisma.contact.count({ where: { orgId } }),
+    prisma.contact.groupBy({ by: ["status"], where: { orgId }, _count: true }),
+    prisma.contact.findMany({
+      where: { orgId, country: { not: null } },
+      select: { country: true },
+      distinct: ["country"],
+      orderBy: { country: "asc" },
+    }),
   ]);
-  const pages = Math.ceil(total / LIMIT);
+
+  const statusCounts: Record<string, number> = {};
+  for (const g of statusGroups) statusCounts[g.status] = g._count;
+  const countries = countryRows.map((r) => r.country).filter((c): c is string => !!c);
+
+  const initial = {
+    data: JSON.parse(JSON.stringify(data)),
+    total,
+    page: 1,
+    limit: LIMIT,
+    pages: Math.ceil(total / LIMIT),
+    statusCounts,
+    countries,
+  };
 
   return (
     <div>
@@ -42,12 +66,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           <Link href="/contacts/new" className="text-blue-600 hover:underline">{tr.contacts.emptyLink}</Link>
         </div>
       ) : (
-        <>
-          <ContactsClientList contacts={contacts} lang={lang} tr={tr} />
-          <Suspense>
-            <PaginationBar page={page} pages={pages} total={total} limit={LIMIT} />
-          </Suspense>
-        </>
+        <ContactsClientList initial={initial} lang={lang} tr={tr} />
       )}
     </div>
   );

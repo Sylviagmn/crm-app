@@ -1,8 +1,13 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getOrgContext, canWrite } from "@/lib/org";
+import { str, ValidationError } from "@/lib/validate";
 
 export async function GET(req: Request) {
+  const ctx = await getOrgContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim();
   const page = Math.max(1, parseInt(searchParams.get("page") ?? "1"));
@@ -11,11 +16,14 @@ export async function GET(req: Request) {
   const paginate = searchParams.has("page");
 
   const where = q ? {
-    OR: [
-      { name: { contains: q, mode: "insensitive" as const } },
-      { industry: { contains: q, mode: "insensitive" as const } },
+    AND: [
+      { orgId: ctx.orgId },
+      { OR: [
+        { name: { contains: q, mode: "insensitive" as const } },
+        { industry: { contains: q, mode: "insensitive" as const } },
+      ] },
     ],
-  } : {};
+  } : { orgId: ctx.orgId };
 
   if (paginate) {
     const [companies, total] = await Promise.all([
@@ -33,17 +41,27 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const body = await req.json();
-  const company = await prisma.company.create({
-    data: {
-      name: body.name,
-      industry: body.industry || null,
-      website: body.website || null,
-      phone: body.phone || null,
-      address: body.address || null,
-      country: body.country || null,
-      userId: body.userId || null,
-    },
-  });
-  return NextResponse.json(company, { status: 201 });
+  try {
+    const ctx = await getOrgContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!canWrite(ctx.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    const body = await req.json().catch(() => ({}));
+    const company = await prisma.company.create({
+      data: {
+        name: str(body.name, "name", { required: true, max: 200 })!,
+        industry: str(body.industry, "industry", { max: 120 }),
+        website: str(body.website, "website", { max: 300 }),
+        phone: str(body.phone, "phone", { max: 60 }),
+        address: str(body.address, "address", { max: 400 }),
+        country: str(body.country, "country", { max: 8 }),
+        orgId: ctx.orgId,
+        userId: ctx.userId,
+      },
+    });
+    return NextResponse.json(company, { status: 201 });
+  } catch (e) {
+    if (e instanceof ValidationError) return NextResponse.json({ error: e.message }, { status: 400 });
+    throw e;
+  }
 }
