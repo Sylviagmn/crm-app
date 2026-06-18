@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAuthUserId } from "@/lib/auth";
+import { str, ValidationError } from "@/lib/validate";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -33,17 +35,25 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const body = await req.json();
-  const company = await prisma.company.create({
-    data: {
-      name: body.name,
-      industry: body.industry || null,
-      website: body.website || null,
-      phone: body.phone || null,
-      address: body.address || null,
-      country: body.country || null,
-      userId: body.userId || null,
-    },
-  });
-  return NextResponse.json(company, { status: 201 });
+  try {
+    const userId = await getAuthUserId();
+    if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const body = await req.json().catch(() => ({}));
+    const company = await prisma.company.create({
+      data: {
+        name: str(body.name, "name", { required: true, max: 200 })!,
+        industry: str(body.industry, "industry", { max: 120 }),
+        website: str(body.website, "website", { max: 300 }),
+        phone: str(body.phone, "phone", { max: 60 }),
+        address: str(body.address, "address", { max: 400 }),
+        country: str(body.country, "country", { max: 8 }),
+        userId,
+      },
+    });
+    return NextResponse.json(company, { status: 201 });
+  } catch (e) {
+    if (e instanceof ValidationError) return NextResponse.json({ error: e.message }, { status: 400 });
+    throw e;
+  }
 }
